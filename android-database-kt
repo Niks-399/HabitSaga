@@ -1,0 +1,415 @@
+// File: mobile/android-app/app/src/main/java/com/habitsaga/data/local/HabitSagaDatabase.kt
+
+package com.habitsaga.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import com.habitsaga.data.local.dao.*
+import com.habitsaga.data.local.entities.*
+import net.sqlcipher.database.SQLiteDatabase
+import net.sqlcipher.database.SupportFactory
+
+@Database(
+    entities = [
+        UserEntity::class,
+        HabitEntity::class,
+        HabitInstanceEntity::class,
+        QuestEntity::class,
+        UserQuestEntity::class,
+        ItemEntity::class,
+        InventoryEntity::class,
+        GuildEntity::class,
+        GuildMemberEntity::class,
+        NotificationEntity::class,
+        SyncLogEntity::class
+    ],
+    version = 1,
+    exportSchema = true
+)
+@TypeConverters(Converters::class)
+abstract class HabitSagaDatabase : RoomDatabase() {
+    
+    abstract fun userDao(): UserDao
+    abstract fun habitDao(): HabitDao
+    abstract fun habitInstanceDao(): HabitInstanceDao
+    abstract fun questDao(): QuestDao
+    abstract fun userQuestDao(): UserQuestDao
+    abstract fun itemDao(): ItemDao
+    abstract fun inventoryDao(): InventoryDao
+    abstract fun guildDao(): GuildDao
+    abstract fun notificationDao(): NotificationDao
+    abstract fun syncLogDao(): SyncLogDao
+
+    companion object {
+        private const val DATABASE_NAME = "habitsaga.db"
+        
+        @Volatile
+        private var INSTANCE: HabitSagaDatabase? = null
+
+        fun getInstance(context: Context): HabitSagaDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val passphrase = getPassphrase(context)
+                val factory = SupportFactory(SQLiteDatabase.getBytes(passphrase.toCharArray()))
+                
+                val instance = Room.databaseBuilder(
+                    context.applicationContext,
+                    HabitSagaDatabase::class.java,
+                    DATABASE_NAME
+                )
+                    .openHelperFactory(factory)
+                    .fallbackToDestructiveMigration() // TODO: Replace with proper migrations
+                    .build()
+                
+                INSTANCE = instance
+                instance
+            }
+        }
+        
+        /**
+         * Get or generate encryption passphrase
+         * In production, use Android KeyStore for secure passphrase storage
+         */
+        private fun getPassphrase(context: Context): String {
+            val prefs = context.getSharedPreferences("secure_prefs", Context.MODE_PRIVATE)
+            var passphrase = prefs.getString("db_passphrase", null)
+            
+            if (passphrase == null) {
+                // Generate secure random passphrase (256 bits)
+                passphrase = java.util.UUID.randomUUID().toString() + 
+                            java.util.UUID.randomUUID().toString()
+                prefs.edit().putString("db_passphrase", passphrase).apply()
+            }
+            
+            return passphrase
+        }
+    }
+}
+
+// File: mobile/android-app/app/src/main/java/com/habitsaga/data/local/entities/HabitEntity.kt
+
+package com.habitsaga.data.local.entities
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
+import com.habitsaga.domain.model.HabitType
+import com.habitsaga.domain.model.HabitDifficulty
+import java.time.Instant
+
+@Entity(tableName = "habits")
+data class HabitEntity(
+    @PrimaryKey
+    val id: String,
+    
+    @ColumnInfo(name = "user_id")
+    val userId: String,
+    
+    val title: String,
+    val description: String?,
+    val type: HabitType,
+    val difficulty: HabitDifficulty,
+    
+    @ColumnInfo(name = "xp_reward")
+    val xpReward: Int,
+    
+    @ColumnInfo(name = "recurrence_rule")
+    val recurrenceRule: String, // JSON string
+    
+    @ColumnInfo(name = "days_of_week")
+    val daysOfWeek: String, // Comma-separated: "0,1,2,3,4,5,6"
+    
+    @ColumnInfo(name = "time_of_day")
+    val timeOfDay: String?,
+    
+    @ColumnInfo(name = "timer_duration")
+    val timerDuration: Int?, // seconds
+    
+    val streak: Int = 0,
+    
+    @ColumnInfo(name = "longest_streak")
+    val longestStreak: Int = 0,
+    
+    @ColumnInfo(name = "completion_count")
+    val completionCount: Int = 0,
+    
+    val color: String?,
+    
+    @ColumnInfo(name = "icon_name")
+    val iconName: String?,
+    
+    val notes: String?,
+    
+    @ColumnInfo(name = "is_active")
+    val isActive: Boolean = true,
+    
+    @ColumnInfo(name = "last_completed_at")
+    val lastCompletedAt: Long?, // Epoch millis
+    
+    @ColumnInfo(name = "server_version")
+    val serverVersion: Int = 1,
+    
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long = System.currentTimeMillis(),
+    
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long = System.currentTimeMillis(),
+    
+    @ColumnInfo(name = "deleted_at")
+    val deletedAt: Long? = null,
+    
+    @ColumnInfo(name = "is_synced")
+    val isSynced: Boolean = false,
+    
+    @ColumnInfo(name = "needs_sync")
+    val needsSync: Boolean = true
+)
+
+// File: mobile/android-app/app/src/main/java/com/habitsaga/data/local/dao/HabitDao.kt
+
+package com.habitsaga.data.local.dao
+
+import androidx.room.*
+import com.habitsaga.data.local.entities.HabitEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface HabitDao {
+    
+    @Query("SELECT * FROM habits WHERE user_id = :userId AND deleted_at IS NULL ORDER BY created_at DESC")
+    fun getAllHabitsFlow(userId: String): Flow<List<HabitEntity>>
+    
+    @Query("SELECT * FROM habits WHERE user_id = :userId AND deleted_at IS NULL")
+    suspend fun getAllHabits(userId: String): List<HabitEntity>
+    
+    @Query("SELECT * FROM habits WHERE id = :habitId AND deleted_at IS NULL")
+    suspend fun getHabitById(habitId: String): HabitEntity?
+    
+    @Query("SELECT * FROM habits WHERE user_id = :userId AND is_active = 1 AND deleted_at IS NULL")
+    suspend fun getActiveHabits(userId: String): List<HabitEntity>
+    
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(habit: HabitEntity)
+    
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(habits: List<HabitEntity>)
+    
+    @Update
+    suspend fun update(habit: HabitEntity)
+    
+    @Query("UPDATE habits SET deleted_at = :deletedAt WHERE id = :habitId")
+    suspend fun softDelete(habitId: String, deletedAt: Long = System.currentTimeMillis())
+    
+    @Query("DELETE FROM habits WHERE id = :habitId")
+    suspend fun delete(habitId: String)
+    
+    @Query("SELECT * FROM habits WHERE needs_sync = 1 AND user_id = :userId")
+    suspend fun getUnsyncedHabits(userId: String): List<HabitEntity>
+    
+    @Query("UPDATE habits SET needs_sync = 0, is_synced = 1 WHERE id = :habitId")
+    suspend fun markAsSynced(habitId: String)
+    
+    @Query("UPDATE habits SET streak = :streak, longest_streak = :longestStreak WHERE id = :habitId")
+    suspend fun updateStreak(habitId: String, streak: Int, longestStreak: Int)
+    
+    @Transaction
+    suspend fun upsert(habit: HabitEntity) {
+        val existing = getHabitById(habit.id)
+        if (existing != null) {
+            update(habit.copy(updatedAt = System.currentTimeMillis()))
+        } else {
+            insert(habit)
+        }
+    }
+}
+
+// File: mobile/android-app/app/src/main/java/com/habitsaga/data/repository/HabitRepository.kt
+
+package com.habitsaga.data.repository
+
+import com.habitsaga.data.local.dao.HabitDao
+import com.habitsaga.data.local.entities.HabitEntity
+import com.habitsaga.data.remote.ApiService
+import com.habitsaga.data.remote.dto.HabitDto
+import com.habitsaga.domain.model.Habit
+import com.habitsaga.domain.model.Result
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class HabitRepository @Inject constructor(
+    private val habitDao: HabitDao,
+    private val apiService: ApiService
+) {
+    
+    fun getAllHabitsFlow(userId: String): Flow<List<Habit>> {
+        return habitDao.getAllHabitsFlow(userId).map { entities ->
+            entities.map { it.toDomain() }
+        }
+    }
+    
+    suspend fun getHabitById(habitId: String): Habit? {
+        return habitDao.getHabitById(habitId)?.toDomain()
+    }
+    
+    suspend fun createHabit(habit: Habit): Result<Habit> {
+        return try {
+            // Save locally first (offline-first)
+            val entity = habit.toEntity().copy(
+                needsSync = true,
+                isSynced = false
+            )
+            habitDao.insert(entity)
+            
+            // Try to sync to server
+            try {
+                val dto = habit.toDto()
+                val response = apiService.createHabit(dto)
+                
+                if (response.isSuccessful && response.body() != null) {
+                    // Update with server version
+                    val serverHabit = response.body()!!.toEntity()
+                    habitDao.update(serverHabit.copy(
+                        needsSync = false,
+                        isSynced = true
+                    ))
+                    Result.Success(serverHabit.toDomain())
+                } else {
+                    // Local save succeeded, sync will happen later
+                    Result.Success(entity.toDomain())
+                }
+            } catch (e: Exception) {
+                // Network error - local save succeeded, return success
+                Result.Success(entity.toDomain())
+            }
+        } catch (e: Exception) {
+            Result.Error(e)
+        }
+    }
+    
+    suspend fun updateHabit(habit: Habit): Result<Habit> {
+        return try {
+            val entity = habit.toEntity().copy(
+                updatedAt = System.currentTimeMillis(),
+                needsSync = true,
+                isSynced = false
+            )
+            habitDao.update(entity)
+            
+            // Try to sync to server
+            try {
+                val dto = habit.toDto()
+                val response = apiService.updateHabit(habit.id, dto)
+                
+                if (response.isSuccessful) {
+                    habitDao.markAsSynced(habit.id)
+                }
+            } catch (e: Exception) {
+                // Ignore sync errors - will retry later
+            }
+            
+            Result.Success(entity.toDomain())
+        } catch (e: Exception) {
+            Result.Error(e)
+        }
+    }
+    
+    suspend fun deleteHabit(habitId: String): Result<Unit> {
+        return try {
+            habitDao.softDelete(habitId)
+            
+            // Try to delete on server
+            try {
+                apiService.deleteHabit(habitId)
+            } catch (e: Exception) {
+                // Ignore sync errors
+            }
+            
+            Result.Success(Unit)
+        } catch (e: Exception) {
+            Result.Error(e)
+        }
+    }
+    
+    suspend fun completeHabit(habitId: String): Result<Int> {
+        return try {
+            val habit = habitDao.getHabitById(habitId) ?: return Result.Error(Exception("Habit not found"))
+            
+            // Calculate XP
+            val baseXp = habit.xpReward
+            val streakMultiplier = minOf(1.0 + (habit.streak * 0.1), 3.0)
+            val xpEarned = (baseXp * streakMultiplier).toInt()
+            
+            // Update streak
+            val newStreak = habit.streak + 1
+            val newLongestStreak = maxOf(habit.longestStreak, newStreak)
+            
+            habitDao.updateStreak(habitId, newStreak, newLongestStreak)
+            
+            // Try to sync to server
+            try {
+                val response = apiService.completeHabit(habitId)
+                if (response.isSuccessful) {
+                    val serverXp = response.body()?.xpEarned ?: xpEarned
+                    Result.Success(serverXp)
+                } else {
+                    Result.Success(xpEarned)
+                }
+            } catch (e: Exception) {
+                Result.Success(xpEarned)
+            }
+        } catch (e: Exception) {
+            Result.Error(e)
+        }
+    }
+    
+    suspend fun getUnsyncedHabits(userId: String): List<Habit> {
+        return habitDao.getUnsyncedHabits(userId).map { it.toDomain() }
+    }
+}
+
+// Extension functions for mapping
+private fun HabitEntity.toDomain(): Habit {
+    // Implement mapping from entity to domain model
+    return Habit(
+        id = id,
+        userId = userId,
+        title = title,
+        description = description,
+        // ... other fields
+    )
+}
+
+private fun Habit.toEntity(): HabitEntity {
+    // Implement mapping from domain to entity
+    return HabitEntity(
+        id = id,
+        userId = userId,
+        title = title,
+        description = description,
+        // ... other fields
+    )
+}
+
+private fun Habit.toDto(): HabitDto {
+    // Implement mapping from domain to DTO
+    return HabitDto(
+        id = id,
+        title = title,
+        // ... other fields
+    )
+}
+
+private fun HabitDto.toEntity(): HabitEntity {
+    // Implement mapping from DTO to entity
+    return HabitEntity(
+        id = id,
+        userId = userId,
+        title = title,
+        // ... other fields
+    )
+}

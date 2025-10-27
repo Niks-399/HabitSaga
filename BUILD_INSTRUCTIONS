@@ -1,0 +1,682 @@
+# HabitSaga - Build & Deployment Instructions
+
+**Version:** 1.0.0  
+**Last Updated:** October 27, 2025
+
+---
+
+## Table of Contents
+
+1. [Prerequisites](#prerequisites)
+2. [Local Development Setup](#local-development-setup)
+3. [Backend Setup](#backend-setup)
+4. [Android App Setup](#android-app-setup)
+5. [Admin Panel Setup](#admin-panel-setup)
+6. [Running Tests](#running-tests)
+7. [Building for Production](#building-for-production)
+8. [Deployment](#deployment)
+9. [Troubleshooting](#troubleshooting)
+
+---
+
+## Prerequisites
+
+### Required Software
+
+#### For Backend Development
+- **Node.js:** v20.x or higher ([Download](https://nodejs.org/))
+- **npm:** v10.x or higher (comes with Node.js)
+- **Docker:** v24.x or higher ([Download](https://www.docker.com/get-started))
+- **Docker Compose:** v2.x or higher
+- **PostgreSQL:** v15.x (optional if using Docker)
+- **Git:** Latest version
+
+#### For Android Development
+- **Android Studio:** Hedgehog (2023.1.1) or newer ([Download](https://developer.android.com/studio))
+- **JDK:** 17 (included with Android Studio or use [Temurin](https://adoptium.net/))
+- **Android SDK:** API 34 (Android 14)
+- **Android Build Tools:** 34.0.0
+- **Gradle:** 8.2.x (wrapper included in project)
+
+#### For Infrastructure (Optional)
+- **Terraform:** v1.5.x or higher ([Download](https://www.terraform.io/downloads))
+- **AWS CLI:** v2.x ([Download](https://aws.amazon.com/cli/))
+
+### System Requirements
+
+- **RAM:** 16 GB minimum (Android Studio is memory-intensive)
+- **Disk Space:** 50 GB free (includes Android SDK, emulators, Docker images)
+- **OS:** macOS 12+, Ubuntu 20.04+, or Windows 10/11 with WSL2
+
+---
+
+## Local Development Setup
+
+### 1. Clone Repository
+
+```bash
+git clone https://github.com/yourusername/HabitSaga.git
+cd HabitSaga
+```
+
+### 2. Install Global Tools
+
+```bash
+# Install Node.js dependencies globally (optional)
+npm install -g @nestjs/cli prisma
+
+# Verify installations
+node --version    # Should be v20.x+
+npm --version     # Should be v10.x+
+docker --version  # Should be v24.x+
+```
+
+---
+
+## Backend Setup
+
+### Step 1: Navigate to Backend Directory
+
+```bash
+cd backend/api
+```
+
+### Step 2: Install Dependencies
+
+```bash
+npm install
+```
+
+**Expected output:** All packages installed without errors.
+
+### Step 3: Configure Environment Variables
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` with your configuration:
+
+```env
+# Server
+NODE_ENV=development
+PORT=3000
+
+# Database (Docker Compose will use these)
+DATABASE_URL=postgresql://habitsaga:HabitSaga2025!Dev@localhost:5432/habitsaga
+
+# Redis
+REDIS_URL=redis://:HabitSagaRedis2025@localhost:6379
+
+# JWT Secrets (CHANGE THESE IN PRODUCTION!)
+JWT_SECRET=dev-jwt-secret-change-in-production-256-bit-minimum-length-required
+JWT_REFRESH_SECRET=dev-refresh-secret-change-in-production-long-random-string
+JWT_EXPIRATION=15m
+JWT_REFRESH_EXPIRATION=7d
+
+# Sentry (Optional - leave empty for local dev)
+SENTRY_DSN=
+
+# Payment Gateways (Use test keys)
+RAZORPAY_KEY_ID=rzp_test_placeholder
+RAZORPAY_KEY_SECRET=placeholder
+STRIPE_SECRET_KEY=sk_test_placeholder
+
+# AWS S3 (Optional for local dev)
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_REGION=ap-south-1
+AWS_S3_BUCKET=habitsaga-dev-assets
+
+# Firebase (Optional)
+FIREBASE_PROJECT_ID=
+FIREBASE_CLIENT_EMAIL=
+FIREBASE_PRIVATE_KEY=
+```
+
+### Step 4: Start Infrastructure with Docker Compose
+
+From the **root directory** of the project:
+
+```bash
+cd ../..  # Go back to project root
+docker-compose up -d postgres redis
+```
+
+**Wait for health checks to pass (30 seconds):**
+
+```bash
+docker-compose ps
+# Both postgres and redis should show "healthy"
+```
+
+### Step 5: Run Database Migrations
+
+```bash
+cd backend/api
+npx prisma migrate dev --name init
+```
+
+**Expected output:** Migrations applied successfully.
+
+### Step 6: Generate Prisma Client
+
+```bash
+npx prisma generate
+```
+
+### Step 7: Seed Database with Demo Data
+
+```bash
+npm run seed
+```
+
+**Expected output:**
+```
+✅ Created demo user: demo@habitsaga.com
+✅ Created 5 sample habits
+✅ Created 10 items
+✅ Created 3 quests
+✅ Seeding completed successfully
+```
+
+### Step 8: Start Backend Server
+
+```bash
+npm run start:dev
+```
+
+**Expected output:**
+```
+[Nest] 12345  - LOG [NestFactory] Starting Nest application...
+[Nest] 12345  - LOG [NestApplication] Nest application successfully started
+[Nest] 12345  - LOG Server listening on http://localhost:3000
+```
+
+### Step 9: Verify Backend is Running
+
+Open browser: http://localhost:3000/api
+
+You should see the **Swagger API documentation**.
+
+**Test endpoint:**
+```bash
+curl http://localhost:3000/health
+# Expected: {"status":"ok","database":"connected","redis":"connected"}
+```
+
+---
+
+## Android App Setup
+
+### Step 1: Open Project in Android Studio
+
+1. Launch **Android Studio**
+2. Select **File > Open**
+3. Navigate to `HabitSaga/mobile/android-app`
+4. Click **Open**
+
+Android Studio will:
+- Import Gradle project
+- Download dependencies (first time: 5-10 minutes)
+- Index files
+
+**Wait for "Gradle sync finished" message.**
+
+### Step 2: Configure SDK
+
+1. Go to **File > Project Structure > SDK Location**
+2. Verify **Android SDK location** is set (usually `~/Library/Android/sdk` on macOS)
+3. Ensure **JDK location** is set to JDK 17
+
+### Step 3: Create local.properties
+
+If not auto-generated, create `local.properties` in `mobile/android-app/`:
+
+```properties
+sdk.dir=/Users/YOUR_USERNAME/Library/Android/sdk
+# Or on Linux: sdk.dir=/home/YOUR_USERNAME/Android/Sdk
+# Or on Windows: sdk.dir=C\:\\Users\\YOUR_USERNAME\\AppData\\Local\\Android\\Sdk
+
+# API Configuration
+API_BASE_URL=http://10.0.2.2:3000
+SENTRY_DSN=
+```
+
+**Note:** `10.0.2.2` is the special IP that Android Emulator uses to access `localhost` on the host machine.
+
+### Step 4: Sync Gradle
+
+Click **File > Sync Project with Gradle Files**
+
+**Expected:** All dependencies download successfully.
+
+### Step 5: Create Virtual Device (Emulator)
+
+1. Go to **Tools > Device Manager**
+2. Click **Create Device**
+3. Select **Phone > Pixel 5**
+4. Click **Next**
+5. Download system image: **API 30 (Android 11)** or higher
+6. Click **Finish**
+
+### Step 6: Build the App
+
+```bash
+cd mobile/android-app
+./gradlew assembleDebug
+```
+
+**Expected output:**
+```
+BUILD SUCCESSFUL in 2m 15s
+127 actionable tasks: 127 executed
+```
+
+APK location: `app/build/outputs/apk/debug/app-debug.apk`
+
+### Step 7: Run on Emulator
+
+**Option A: From Android Studio**
+1. Select emulator from device dropdown (top toolbar)
+2. Click green **Run** button (▶️)
+3. App should launch on emulator
+
+**Option B: From Command Line**
+```bash
+./gradlew installDebug
+```
+
+### Step 8: Verify App Works
+
+1. **Onboarding Screen** should appear
+2. Select RPG class (Warrior/Mage/Rogue/Cleric)
+3. Skip habit templates or select a few
+4. Land on **Home Screen**
+5. Click **+ Add Habit**
+6. Create habit: "Morning Exercise", Daily, Medium difficulty
+7. Save and verify it appears in list
+
+**Test Offline Mode:**
+1. Turn off WiFi on emulator (swipe down, click WiFi icon)
+2. Create another habit
+3. Habit should save locally
+4. Turn WiFi back on
+5. Check backend logs - sync should trigger within 30 seconds
+
+---
+
+## Admin Panel Setup
+
+### Step 1: Navigate to Admin Directory
+
+```bash
+cd web/admin
+```
+
+### Step 2: Install Dependencies
+
+```bash
+npm install
+```
+
+### Step 3: Configure Environment
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env`:
+
+```env
+VITE_API_URL=http://localhost:3000
+```
+
+### Step 4: Start Development Server
+
+```bash
+npm run dev
+```
+
+**Expected output:**
+```
+VITE v4.5.0  ready in 500 ms
+➜  Local:   http://localhost:5173/
+➜  Network: use --host to expose
+```
+
+### Step 5: Access Admin Panel
+
+Open browser: http://localhost:5173
+
+**Login credentials (from seeded data):**
+- Email: `admin@habitsaga.com`
+- Password: `Admin123!`
+
+---
+
+## Running Tests
+
+### Backend Tests
+
+```bash
+cd backend/api
+
+# Unit tests
+npm run test
+
+# E2E tests (requires test database)
+npm run test:e2e
+
+# Coverage report
+npm run test:cov
+```
+
+**Expected:** All tests pass, coverage ≥70%.
+
+### Android Tests
+
+```bash
+cd mobile/android-app
+
+# Unit tests
+./gradlew test
+
+# Specific test class
+./gradlew testDebugUnitTest --tests "com.habitsaga.viewmodel.HomeViewModelTest"
+
+# Test coverage
+./gradlew jacocoTestReport
+```
+
+**View coverage report:**  
+Open `app/build/reports/jacoco/index.html` in browser.
+
+### Admin Panel Tests
+
+```bash
+cd web/admin
+npm run test
+```
+
+---
+
+## Building for Production
+
+### Android Release Build
+
+#### Step 1: Generate Signing Keystore
+
+```bash
+cd mobile/android-app/app
+
+keytool -genkey -v -keystore habitsaga.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -alias habitsaga
+```
+
+**Enter details:**
+- Keystore password: (choose strong password)
+- First/Last name, Organization, etc.
+- Key password: (same or different from keystore)
+
+**⚠️ CRITICAL:** Backup `habitsaga.jks` securely. Loss means you cannot update app on Play Store!
+
+#### Step 2: Create signing.properties
+
+```bash
+cd mobile/android-app/app
+nano signing.properties
+```
+
+Contents:
+```properties
+storeFile=habitsaga.jks
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyAlias=habitsaga
+keyPassword=YOUR_KEY_PASSWORD
+```
+
+Add to `.gitignore`:
+```bash
+echo "signing.properties" >> ../.gitignore
+echo "*.jks" >> ../.gitignore
+```
+
+#### Step 3: Build Release APK
+
+```bash
+cd mobile/android-app
+./gradlew assembleRelease
+```
+
+**Output:** `app/build/outputs/apk/release/app-release.apk`
+
+#### Step 4: Verify APK
+
+```bash
+# Check signature
+jarsigner -verify -verbose -certs app/build/outputs/apk/release/app-release.apk
+
+# Expected: "jar verified"
+```
+
+### Backend Production Build
+
+```bash
+cd backend/api
+
+# Build Docker image
+docker build -t habitsaga-api:1.0.0 .
+
+# Test image locally
+docker run -p 3000:3000 \
+  -e DATABASE_URL=postgresql://... \
+  -e REDIS_URL=redis://... \
+  -e JWT_SECRET=... \
+  habitsaga-api:1.0.0
+```
+
+### Admin Panel Production Build
+
+```bash
+cd web/admin
+
+# Build static files
+npm run build
+
+# Output: dist/ directory
+
+# Test locally
+npm run preview
+```
+
+---
+
+## Deployment
+
+### Deploy Backend to AWS (Terraform)
+
+#### Step 1: Configure AWS CLI
+
+```bash
+aws configure
+# Enter: Access Key ID, Secret Access Key, Region (ap-south-1)
+```
+
+#### Step 2: Initialize Terraform
+
+```bash
+cd infra/terraform
+
+terraform init
+```
+
+#### Step 3: Create terraform.tfvars
+
+```bash
+nano environments/dev.tfvars
+```
+
+Set sensitive values:
+```hcl
+db_username       = "habitsaga_admin"
+db_password       = "STRONG_PASSWORD_HERE"
+jwt_secret        = "256_BIT_SECRET_HERE"
+jwt_refresh_secret = "256_BIT_SECRET_HERE"
+```
+
+#### Step 4: Plan Deployment
+
+```bash
+terraform plan -var-file=environments/dev.tfvars
+```
+
+**Review:** Resources to be created (VPC, RDS, ECS, etc.)
+
+#### Step 5: Apply Infrastructure
+
+```bash
+terraform apply -var-file=environments/dev.tfvars
+```
+
+**Wait:** 10-15 minutes for all resources to provision.
+
+#### Step 6: Get Outputs
+
+```bash
+terraform output
+```
+
+**Note:** ALB DNS name - this is your API endpoint.
+
+### Deploy Android App to Play Store
+
+#### Step 1: Create Play Console Account
+
+1. Go to [Google Play Console](https://play.google.com/console)
+2. Pay $25 one-time registration fee
+3. Create app: HabitSaga
+
+#### Step 2: Upload APK
+
+1. Go to **Release > Production**
+2. Click **Create new release**
+3. Upload `app-release.apk`
+4. Fill in release notes
+5. Submit for review
+
+**Review time:** 1-7 days typically.
+
+---
+
+## Troubleshooting
+
+### Backend Issues
+
+#### Problem: "Prisma Client did not initialize yet"
+
+**Solution:**
+```bash
+npx prisma generate
+```
+
+#### Problem: "Port 3000 already in use"
+
+**Solution:**
+```bash
+# Find process using port 3000
+lsof -i :3000
+
+# Kill process
+kill -9 <PID>
+```
+
+#### Problem: Database connection fails
+
+**Solution:**
+```bash
+# Check Docker containers
+docker-compose ps
+
+# Restart postgres
+docker-compose restart postgres
+
+# Check logs
+docker-compose logs postgres
+```
+
+### Android Issues
+
+#### Problem: "SDK location not found"
+
+**Solution:** Create `local.properties` with correct SDK path.
+
+#### Problem: "Gradle sync failed"
+
+**Solution:**
+```bash
+# Clean Gradle cache
+cd mobile/android-app
+./gradlew clean
+
+# Invalidate Android Studio caches
+# File > Invalidate Caches / Restart
+```
+
+#### Problem: "Emulator not starting"
+
+**Solution:**
+1. Check virtualization enabled in BIOS
+2. On Linux: Install KVM
+3. Allocate more RAM to emulator (Edit > RAM: 4GB)
+
+#### Problem: "Network request failed" in app
+
+**Solution:**
+- Use `10.0.2.2` instead of `localhost` in `local.properties`
+- Check backend is running: `curl http://localhost:3000/health`
+- Check emulator internet: Open Chrome in emulator, visit google.com
+
+### Infrastructure Issues
+
+#### Problem: Terraform "already exists" error
+
+**Solution:**
+```bash
+# Import existing resource
+terraform import aws_s3_bucket.main habitsaga-dev-assets
+
+# Or destroy and recreate
+terraform destroy -target=aws_s3_bucket.main
+```
+
+#### Problem: RDS connection timeout
+
+**Solution:**
+- Check security group allows inbound from ECS
+- Verify RDS is in private subnet
+- Check VPC peering if connecting from local
+
+---
+
+## Next Steps After Setup
+
+1. **Configure monitoring:** Set up Sentry projects and update DSNs
+2. **Enable Firebase:** Download `google-services.json` and add to app
+3. **Payment integration:** Get Razorpay/Stripe live keys
+4. **Domain setup:** Point custom domain to ALB
+5. **SSL certificate:** Use AWS Certificate Manager or Let's Encrypt
+
+---
+
+## Support
+
+- **Documentation:** `/docs` folder
+- **Issues:** GitHub Issues
+- **Email:** dev@habitsaga.com
+
+---
+
+**Last Updated:** October 27, 2025  
+**Maintainer:** HabitSaga DevOps Team

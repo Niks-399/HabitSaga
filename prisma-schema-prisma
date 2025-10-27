@@ -1,0 +1,434 @@
+// File: backend/api/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  PREMIUM
+  ADMIN
+}
+
+enum RPGClass {
+  WARRIOR
+  MAGE
+  ROGUE
+  CLERIC
+}
+
+enum HabitType {
+  DAILY
+  WEEKLY
+  CHECKLIST
+  TIMER
+}
+
+enum HabitDifficulty {
+  EASY
+  MEDIUM
+  HARD
+  EXTREME
+}
+
+enum QuestType {
+  DAILY
+  WEEKLY
+  EPIC
+  SEASONAL
+}
+
+enum QuestStatus {
+  AVAILABLE
+  ACTIVE
+  COMPLETED
+  FAILED
+  LOCKED
+}
+
+enum ItemRarity {
+  COMMON
+  UNCOMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+enum ItemType {
+  COSMETIC
+  GEAR
+  CONSUMABLE
+}
+
+model User {
+  id                String            @id @default(cuid())
+  email             String            @unique
+  password          String // bcrypt hashed
+  username          String            @unique
+  displayName       String?
+  role              UserRole          @default(USER)
+  
+  // RPG Stats
+  rpgClass          RPGClass?
+  level             Int               @default(1)
+  xp                Int               @default(0)
+  xpForNextLevel    Int               @default(100)
+  avatarUrl         String?
+  avatarCustom      Json?             // Avatar customization data
+  
+  // Subscription
+  isPremium         Boolean           @default(false)
+  premiumUntil      DateTime?
+  razorpayCustomerId String?
+  stripeCustomerId  String?
+  
+  // Security
+  refreshTokens     RefreshToken[]
+  lastLoginAt       DateTime?
+  lastSyncAt        DateTime?
+  
+  // Timestamps
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  deletedAt         DateTime?         // Soft delete
+  
+  // Relations
+  habits            Habit[]
+  habitInstances    HabitInstance[]
+  quests            UserQuest[]
+  inventory         Inventory[]
+  transactions      Transaction[]
+  guildMemberships  GuildMember[]
+  friends           Friendship[]      @relation("UserFriends")
+  friendOf          Friendship[]      @relation("FriendOfUser")
+  notifications     Notification[]
+  analyticsData     AnalyticsData[]
+  
+  @@index([email])
+  @@index([username])
+  @@map("users")
+}
+
+model RefreshToken {
+  id          String   @id @default(cuid())
+  token       String   @unique
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+model Habit {
+  id              String            @id @default(cuid())
+  userId          String
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String?
+  type            HabitType
+  difficulty      HabitDifficulty
+  
+  // Rewards
+  xpReward        Int               @default(10)
+  
+  // Recurrence
+  recurrenceRule  Json              // RFC-like recurrence rules
+  daysOfWeek      Int[]             // [0-6] for Sun-Sat
+  timeOfDay       String?           // HH:MM format
+  
+  // Timer specific
+  timerDuration   Int?              // seconds
+  
+  // Stats
+  streak          Int               @default(0)
+  longestStreak   Int               @default(0)
+  completionCount Int               @default(0)
+  
+  // Metadata
+  color           String?
+  iconName        String?
+  notes           String?
+  isActive        Boolean           @default(true)
+  
+  // Sync
+  lastCompletedAt DateTime?
+  serverVersion   Int               @default(1)
+  
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  deletedAt       DateTime?
+  
+  instances       HabitInstance[]
+  
+  @@index([userId, createdAt])
+  @@index([userId, isActive])
+  @@map("habits")
+}
+
+model HabitInstance {
+  id              String    @id @default(cuid())
+  habitId         String
+  habit           Habit     @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  scheduledAt     DateTime  // When it was supposed to be done
+  completedAt     DateTime? // When it was actually completed
+  isCompleted     Boolean   @default(false)
+  
+  // Timer specific
+  timerStartedAt  DateTime?
+  timerPausedAt   DateTime?
+  timerElapsed    Int       @default(0) // seconds
+  
+  xpEarned        Int       @default(0)
+  notes           String?
+  attachments     Json?     // Array of attachment URLs
+  
+  // Sync
+  serverVersion   Int       @default(1)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@unique([habitId, scheduledAt])
+  @@index([userId, scheduledAt])
+  @@index([habitId, completedAt])
+  @@map("habit_instances")
+}
+
+model Quest {
+  id              String      @id @default(cuid())
+  
+  title           String
+  description     String
+  type            QuestType
+  
+  // Conditions
+  conditions      Json        // Complex quest conditions
+  requiredLevel   Int         @default(1)
+  
+  // Rewards
+  xpReward        Int
+  itemRewards     Json?       // Array of item IDs and quantities
+  
+  // Availability
+  startDate       DateTime?
+  endDate         DateTime?
+  isActive        Boolean     @default(true)
+  
+  // Metadata
+  iconName        String?
+  difficulty      Int         @default(1) // 1-5
+  
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  userQuests      UserQuest[]
+  
+  @@index([isActive, type])
+  @@map("quests")
+}
+
+model UserQuest {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questId         String
+  quest           Quest       @relation(fields: [questId], references: [id], onDelete: Cascade)
+  
+  status          QuestStatus
+  progress        Json        // Quest progress tracking
+  
+  startedAt       DateTime    @default(now())
+  completedAt     DateTime?
+  
+  @@unique([userId, questId])
+  @@index([userId, status])
+  @@map("user_quests")
+}
+
+model Item {
+  id              String      @id @default(cuid())
+  
+  name            String
+  description     String?
+  type            ItemType
+  rarity          ItemRarity
+  
+  // Stats (for gear)
+  stats           Json?       // {strength: 5, defense: 10}
+  
+  // Cosmetic data
+  imageUrl        String?
+  animationUrl    String?
+  
+  // Availability
+  isAvailable     Boolean     @default(true)
+  isPremiumOnly   Boolean     @default(false)
+  price           Int?        // For shop items
+  
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  inventory       Inventory[]
+  
+  @@index([type, rarity])
+  @@map("items")
+}
+
+model Inventory {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId          String
+  item            Item        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  
+  quantity        Int         @default(1)
+  isEquipped      Boolean     @default(false)
+  
+  acquiredAt      DateTime    @default(now())
+  
+  @@unique([userId, itemId])
+  @@index([userId, isEquipped])
+  @@map("inventory")
+}
+
+model Guild {
+  id              String        @id @default(cuid())
+  
+  name            String        @unique
+  description     String?
+  iconUrl         String?
+  
+  level           Int           @default(1)
+  xp              Int           @default(0)
+  
+  maxMembers      Int           @default(50)
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  members         GuildMember[]
+  
+  @@map("guilds")
+}
+
+model GuildMember {
+  id              String    @id @default(cuid())
+  guildId         String
+  guild           Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  role            String    @default("MEMBER") // MEMBER, ADMIN, OWNER
+  contributedXp   Int       @default(0)
+  
+  joinedAt        DateTime  @default(now())
+  
+  @@unique([guildId, userId])
+  @@index([userId])
+  @@map("guild_members")
+}
+
+model Friendship {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation("UserFriends", fields: [userId], references: [id], onDelete: Cascade)
+  friendId        String
+  friend          User      @relation("FriendOfUser", fields: [friendId], references: [id], onDelete: Cascade)
+  
+  status          String    @default("PENDING") // PENDING, ACCEPTED, BLOCKED
+  
+  createdAt       DateTime  @default(now())
+  
+  @@unique([userId, friendId])
+  @@index([userId, status])
+  @@map("friendships")
+}
+
+model Transaction {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type            String    // PURCHASE, REWARD, GIFT
+  amount          Int       // In paisa for INR
+  currency        String    @default("INR")
+  
+  // Payment gateway
+  razorpayOrderId String?
+  razorpayPaymentId String?
+  stripePaymentId String?
+  
+  status          String    @default("PENDING") // PENDING, SUCCESS, FAILED
+  metadata        Json?
+  
+  createdAt       DateTime  @default(now())
+  
+  @@index([userId, createdAt])
+  @@map("transactions")
+}
+
+model Notification {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title           String
+  body            String
+  type            String    // HABIT_REMINDER, LEVEL_UP, QUEST_AVAILABLE, FRIEND_REQUEST
+  data            Json?
+  
+  isRead          Boolean   @default(false)
+  sentAt          DateTime  @default(now())
+  
+  @@index([userId, isRead])
+  @@index([userId, sentAt])
+  @@map("notifications")
+}
+
+model AnalyticsData {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  date            DateTime  @db.Date
+  
+  habitsCompleted Int       @default(0)
+  xpEarned        Int       @default(0)
+  streaksContinued Int      @default(0)
+  timeSpent       Int       @default(0) // seconds
+  
+  @@unique([userId, date])
+  @@index([userId, date])
+  @@map("analytics_data")
+}
+
+model SyncLog {
+  id              String    @id @default(cuid())
+  userId          String
+  deviceId        String
+  
+  entityType      String    // HABIT, HABIT_INSTANCE, etc.
+  entityId        String
+  operation       String    // CREATE, UPDATE, DELETE
+  
+  localVersion    Int
+  serverVersion   Int
+  conflictResolved Boolean  @default(false)
+  
+  createdAt       DateTime  @default(now())
+  
+  @@index([userId, createdAt])
+  @@map("sync_logs")
+}

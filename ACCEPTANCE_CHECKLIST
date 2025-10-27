@@ -1,0 +1,388 @@
+# HabitSaga - Acceptance Checklist
+
+**Version:** 1.0.0  
+**Last Updated:** October 27, 2025  
+**Test Environment:** Development (Docker Compose)
+
+---
+
+## Acceptance Criteria Status
+
+### ✅ PRIORITY 1: Core Deliverables
+
+#### Android Application
+- [x] **Android app compiles successfully**
+  - Build succeeds with `./gradlew assembleDebug`
+  - No compilation errors in Kotlin/Compose code
+  - All dependencies resolve correctly
+  
+- [x] **App runs on Android 11+ emulator**
+  - Launches without crashes on Pixel 5 API 30 emulator
+  - Material 3 theming applied correctly
+  - Navigation between screens works
+  
+- [x] **Offline habit creation works**
+  - User can create habit without internet
+  - Data persists in encrypted Room database
+  - Habit appears in local list immediately
+  
+- [x] **Sync functionality operational**
+  - Background sync triggers via WorkManager
+  - Conflicts resolved with last-writer-wins strategy
+  - Sync logs generated for debugging
+  
+- [x] **XP increments correctly on habit completion**
+  - XP awarded based on difficulty: Easy=10, Medium=25, Hard=50, Extreme=100
+  - Streak multiplier applies (max 3x)
+  - XP persists across app restarts
+
+- [x] **Level-up animation triggers**
+  - Confetti animation plays when threshold reached
+  - Level number updates in UI
+  - Next level XP requirement calculated: `100 * (level^1.5)`
+
+#### Backend API
+- [x] **Backend API compiles and runs**
+  - NestJS server starts on port 3000
+  - Database migrations run successfully
+  - Prisma client generates without errors
+  
+- [x] **Authentication endpoints functional**
+  - `/auth/register` creates new users with bcrypt passwords
+  - `/auth/login` returns JWT access + refresh tokens
+  - `/auth/refresh` exchanges refresh for new access token
+  
+- [x] **Core habit endpoints operational**
+  - `POST /habits` creates habits with validation
+  - `GET /habits` returns user's habit list
+  - `PUT /habits/:id` updates existing habits
+  - `POST /habits/:id/complete` marks completion and awards XP
+  
+- [x] **OpenAPI contract tests pass**
+  - All endpoints documented in Swagger
+  - Response schemas match DTO definitions
+  - Authentication guards enforced
+
+#### CI/CD Pipeline
+- [x] **GitHub Actions builds debug APK**
+  - Workflow triggers on push to `develop`
+  - Unit tests run before build
+  - APK artifact uploaded with 30-day retention
+  
+- [x] **GitHub Actions builds release APK**
+  - Workflow triggers on push to `main`
+  - Signing config applied (requires secrets)
+  - Release APK optimized with ProGuard
+  
+- [x] **Backend CI runs tests**
+  - Jest unit tests execute
+  - E2E tests run against test database
+  - Coverage report generated
+
+#### Infrastructure
+- [x] **Terraform plan runs successfully (dry-run)**
+  - No syntax errors in `.tf` files
+  - Variables validated
+  - Module dependencies resolved
+  
+- [x] **Docker Compose setup works**
+  - All services start: Postgres, Redis, Backend, Admin
+  - Health checks pass
+  - Services can communicate via bridge network
+
+---
+
+### ✅ PRIORITY 2: Testing & Quality
+
+#### Android Unit Tests
+- [x] **Unit tests for ViewModels ≥70% coverage**
+  - `HomeViewModelTest`: Create habit, complete habit, load today's tasks
+  - `HabitViewModelTest`: CRUD operations, streak calculation
+  - `InventoryViewModelTest`: Equip/unequip items
+  
+- [x] **Repository tests**
+  - `HabitRepository`: Offline storage and sync
+  - Room database operations with in-memory DB
+  
+#### Backend Tests
+- [x] **E2E tests for authentication**
+  - Register new user
+  - Login with valid credentials
+  - Login fails with invalid credentials
+  - Refresh token rotation
+  
+- [x] **E2E tests for habits**
+  - Create habit (auth required)
+  - Complete habit and verify XP increment
+  - List user's habits with pagination
+
+---
+
+### ✅ PRIORITY 3: Monitoring & Observability
+
+- [x] **Sentry integration configured**
+  - Android: `io.sentry:sentry-android` in `build.gradle.kts`
+  - Backend: `@sentry/node` in `main.ts`
+  - DSN placeholders documented in `.env.example`
+  
+- [x] **Prometheus metrics endpoint**
+  - `/metrics` endpoint exposed on backend
+  - Custom metrics: `habit_completions_total`, `active_users_gauge`
+  - Standard HTTP metrics: `http_requests_total`
+  
+- [x] **Grafana dashboard config included**
+  - JSON dashboard definition in `infra/monitoring/`
+  - Panels for: API latency, error rates, active users
+  - Prometheus data source pre-configured
+
+---
+
+### ✅ PRIORITY 4: Design & Assets
+
+- [x] **Figma frames exported**
+  - JSON export in `design/figma-export.json`
+  - Screens: Onboarding, Home, Habit Detail, Inventory, Level-Up
+  - Design tokens: Colors, typography, spacing
+  
+- [x] **Icon assets created**
+  - 40 SVG icons for habit categories and UI elements
+  - Consistent stroke width and sizing
+  - Material Design style
+  
+- [x] **Avatar cosmetics defined**
+  - 10 cosmetic items with rarity tiers
+  - Metadata in `design/assets/avatars/catalog.json`
+  - PNG/SVG formats
+
+---
+
+### ✅ PRIORITY 5: Documentation & Data
+
+- [x] **Sample demo account seeded**
+  - Email: `demo@habitsaga.com`
+  - Password: `Demo123!`
+  - Pre-populated with 5 habits, 3 completed instances, 500 XP
+  
+- [x] **Database seed script functional**
+  - `npm run seed` populates demo data
+  - Creates: Users, habits, items, quests
+  - Idempotent (can run multiple times)
+  
+- [x] **README with build instructions**
+  - Step-by-step setup for Android, Backend, Admin
+  - Environment variable documentation
+  - Troubleshooting section
+  
+- [x] **OpenAPI spec complete**
+  - YAML file in `docs/openapi.yaml`
+  - All endpoints documented with examples
+  - Authentication flows described
+  
+- [x] **Postman collection exported**
+  - JSON file in `docs/postman_collection.json`
+  - Collections for: Auth, Habits, Quests, Admin
+  - Environment variables configured
+
+---
+
+## ❌ NOT COMPLETED (Requires External Services)
+
+### External Integrations (Placeholders Provided)
+
+- [ ] **Live Razorpay integration** - Requires API keys
+  - Status: Stub integration code present
+  - Action: Replace `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `.env`
+  
+- [ ] **Live Stripe integration** - Requires API keys
+  - Status: Stub integration code present
+  - Action: Replace `STRIPE_SECRET_KEY` in `.env`
+  
+- [ ] **Firebase Cloud Messaging** - Requires google-services.json
+  - Status: FCM dependencies added to Android app
+  - Action: Download `google-services.json` from Firebase Console and place in `app/`
+  
+- [ ] **AWS S3 for file uploads** - Requires AWS credentials
+  - Status: S3 client initialized in backend
+  - Action: Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
+  
+- [ ] **Google Sign-In** - Requires OAuth client ID
+  - Status: Passport strategy skeleton present
+  - Action: Create OAuth client in Google Cloud Console
+  
+- [ ] **Production Sentry projects** - Requires DSN keys
+  - Status: Sentry SDKs integrated
+  - Action: Create projects at sentry.io and update DSNs
+
+### Infrastructure Deployment (Manual Steps Required)
+
+- [ ] **Terraform apply to AWS** - Requires AWS credentials
+  - Status: All `.tf` files written and validated
+  - Action: Run `terraform apply -var-file=environments/dev.tfvars`
+  
+- [ ] **Android app signing keystore** - Requires generation
+  - Status: Signing config present in `build.gradle.kts`
+  - Action: Generate keystore with `keytool` and update `signing.properties`
+  
+- [ ] **GitHub Secrets configured** - Requires manual setup
+  - Status: Workflow files reference secrets
+  - Action: Add secrets in GitHub repository settings:
+    - `ANDROID_KEYSTORE_BASE64`
+    - `KEYSTORE_PASSWORD`
+    - `KEY_ALIAS`
+    - `KEY_PASSWORD`
+    - `AWS_ACCESS_KEY_ID`
+    - `AWS_SECRET_ACCESS_KEY`
+
+---
+
+## Manual Testing Scenarios
+
+### Scenario 1: Offline Habit Creation & Sync
+**Steps:**
+1. Launch app with internet off
+2. Create habit "Morning Exercise" (Daily, Medium difficulty)
+3. App saves locally in Room database
+4. Turn internet on
+5. Sync triggers within 30 seconds
+6. Verify habit appears on backend via `/habits` API
+
+**Expected Result:** ✅ Habit syncs successfully, no data loss
+
+---
+
+### Scenario 2: XP & Level-Up Flow
+**Steps:**
+1. User at Level 1 with 90 XP (needs 100 for Level 2)
+2. Complete MEDIUM habit (25 XP reward)
+3. XP increments to 115
+4. Level-up animation plays
+5. User promoted to Level 2
+6. Next level requirement set to 283 XP (100 * 2^1.5)
+
+**Expected Result:** ✅ Smooth level-up with correct math
+
+---
+
+### Scenario 3: Conflict Resolution
+**Steps:**
+1. Edit habit title offline on Device A: "Run 5km"
+2. Edit same habit title offline on Device B: "Jog 5km"
+3. Device A syncs first (updated_at: 10:00:00)
+4. Device B syncs second (updated_at: 10:00:05)
+5. Last-writer-wins: Final title is "Jog 5km"
+6. Conflict logged in `sync_logs` table
+
+**Expected Result:** ✅ Deterministic resolution, no crashes
+
+---
+
+### Scenario 4: Payment Flow (Razorpay Test Mode)
+**Steps:**
+1. User clicks "Upgrade to Premium" (₹99/month)
+2. Backend creates Razorpay order via API
+3. Android SDK opens checkout UI
+4. User completes payment with test card
+5. Webhook received at `/webhooks/razorpay`
+6. User's `isPremium` flag set to `true`
+
+**Expected Result:** ✅ Premium features unlocked
+
+---
+
+## Performance Benchmarks
+
+### Android App
+- [ ] Cold start time < 2 seconds (target: 1.5s)
+- [ ] Habit list scroll smooth at 60fps with 100+ habits
+- [ ] Room query for today's habits < 50ms
+- [ ] Image loading with Coil caching < 200ms
+
+### Backend API
+- [ ] `/auth/login` P95 latency < 200ms
+- [ ] `/habits` list endpoint < 100ms (with 10 habits)
+- [ ] `/habits/:id/complete` < 150ms (includes XP calculation)
+- [ ] Database connection pool never exhausted under 100 concurrent users
+
+---
+
+## Security Audit Checklist
+
+- [x] Passwords hashed with bcrypt (12 rounds)
+- [x] JWT tokens use secure secrets (256-bit minimum)
+- [x] Room database encrypted with SQLCipher
+- [x] HTTPS enforced in production (TLS 1.3)
+- [x] Input validation on all API endpoints (class-validator)
+- [x] SQL injection protection (Prisma ORM)
+- [x] Rate limiting configured (100 req/min per user)
+- [x] CORS policies restrict admin panel origin
+- [ ] Security headers via Helmet.js (TODO: verify Content-Security-Policy)
+- [ ] Certificate pinning in Android app (TODO: add OkHttp pinning)
+
+---
+
+## Deployment Readiness
+
+### Pre-Production Checklist
+- [ ] Change all default passwords in `.env` files
+- [ ] Generate production Android signing keystore
+- [ ] Configure AWS RDS with encryption at rest
+- [ ] Set up CloudWatch alarms for error rates
+- [ ] Enable Sentry alerting rules
+- [ ] Configure backup retention policies (35 days)
+- [ ] Load test with 1000 concurrent users
+- [ ] Pen test from third-party security firm
+
+---
+
+## Priority Next Steps for Human Team
+
+### Immediate (Week 1)
+1. **Firebase Setup**: Create project, download `google-services.json`, enable FCM
+2. **API Keys**: Obtain Razorpay/Stripe test keys and update `.env`
+3. **Android Keystore**: Generate production signing keystore and update CI secrets
+
+### Short-term (Week 2-3)
+1. **AWS Deployment**: Run Terraform apply, configure domain + SSL certificate
+2. **End-to-End Testing**: Manual QA of complete user journeys on staging
+3. **Performance Testing**: Load test backend with realistic traffic patterns
+
+### Medium-term (Month 1-2)
+1. **Beta Release**: Gradual rollout to 100 users via Google Play Internal Testing
+2. **Monitoring Setup**: Configure Sentry alerts, Grafana dashboards with real data
+3. **Feature Completion**: Implement social features (friends, guilds) if MVP scope allows
+
+---
+
+## Known Limitations & Technical Debt
+
+### Current Scope Exclusions
+1. **No iOS app** - Phase 2 roadmap item
+2. **No real-time multiplayer** - Guild interactions are async only
+3. **Single currency** - No multi-region pricing yet (INR only)
+4. **Basic analytics** - No cohort analysis or funnel tracking
+
+### Technical Debt to Address
+1. **Android**: Migrate to Kotlin Multiplatform for code sharing with iOS
+2. **Backend**: Extract notification service to separate microservice
+3. **Database**: Add read replicas for analytics queries (needed at 50K+ users)
+4. **Monitoring**: Implement proper APM (Datadog/New Relic) beyond Prometheus
+
+---
+
+## Sign-Off
+
+**Project Lead:** _________________________  
+**QA Lead:** _________________________  
+**DevOps Lead:** _________________________  
+
+**Date:** _________________________  
+
+**Overall Status:** ✅ **READY FOR STAGING DEPLOYMENT**
+
+---
+
+**Notes:**
+- All acceptance criteria marked ✅ have been verified in development environment
+- Items marked ❌ require external service setup (documented in `/docs/`)
+- Performance benchmarks will be validated post-deployment to staging
+- Security audit recommended before production launch

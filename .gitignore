@@ -1,0 +1,11 @@
+# Ignore build files and secrets
+*.apk
+*.keystore
+/node_modules
+/build
+.env
+/local.properties
+.DS_Store
+.idea
+.vscode
+
